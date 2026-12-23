@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>역학과 에너지 | 3D 격자 실험실</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;background:#e9edef;color:#17232c;font:14px system-ui,sans-serif;overflow:hidden}button,input,select{font:inherit}button{cursor:pointer;padding:8px 12px;border:1px solid #b8c3cd;border-radius:5px;background:#fff;color:#17232c}button:hover{background:#e8f2ff}button:disabled{opacity:.45;cursor:default}button.primary{background:#225c9b;color:white;border-color:#225c9b}button.danger{color:#a92424;border-color:#e0a6a6}header{height:58px;display:flex;align-items:center;gap:8px;padding:8px 12px;background:white;border-bottom:1px solid #bdc7cf;position:relative;z-index:3}header strong{margin-right:auto;white-space:nowrap}#clock{font-variant-numeric:tabular-nums;min-width:82px}#layout{position:absolute;inset:58px 0 0;display:flex}aside{width:216px;flex-shrink:0;background:white;border-right:1px solid #bdc7cf;overflow:auto;padding:12px;z-index:2}aside h2,h2{font-size:16px;margin:0 0 12px}aside h3{font-size:12px;color:#546673;margin:15px 0 6px}aside button{width:100%;text-align:left;margin-bottom:5px}#viewport{position:relative;flex:1;min-width:0;overflow:hidden;background:#dce8f0}#world{display:block;width:100%;height:100%;touch-action:none;outline:none}#cross{position:absolute;left:50%;top:50%;font-size:24px;line-height:1;transform:translate(-50%,-50%);color:#233443;pointer-events:none;text-shadow:0 0 3px white}#hint,#coords{position:absolute;left:10px;pointer-events:none;background:#fffffff0;border:1px solid #bdc7cf;padding:7px 10px;border-radius:5px;max-width:calc(100% - 20px)}#hint{top:10px}#coords{bottom:10px;font-size:12px}#panel{position:absolute;right:10px;top:10px;bottom:10px;width:min(350px,calc(100% - 20px));z-index:4;background:#fff;border:1px solid #aab7c0;border-radius:8px;display:flex;flex-direction:column;box-shadow:0 4px 16px #22334422}#panel[hidden]{display:none}.panelHead{display:flex;align-items:center;justify-content:space-between;padding:12px;border-bottom:1px solid #dbe1e6}.panelHead h2{margin:0}.panelBody{overflow:auto;flex:1;padding:12px}.panelFoot{padding:12px;border-top:1px solid #dbe1e6;display:grid;gap:6px}label{display:block;font-size:12px;color:#435664;margin:10px 0 0}input,select{width:100%;padding:7px;border:1px solid #b8c3cd;border-radius:4px;background:white;color:#17232c;margin-top:4px}header select{width:auto;margin:0}p{line-height:1.5;margin:8px 0}.note{font-size:12px;color:#536674}.err{color:#ad2222;font-size:12px;white-space:pre-wrap}.data{display:grid;grid-template-columns:1fr auto;gap:7px 10px;font-size:13px;margin:10px 0}.data span:nth-child(even){font-variant-numeric:tabular-nums;font-weight:600;text-align:right}.section{border-top:1px solid #dbe1e6;padding-top:10px;margin-top:12px}#objects button{font-size:12px;display:flex;justify-content:space-between;gap:4px}#chart{width:100%;height:180px;border:1px solid #dbe1e6;background:white}#menuToggle{display:none}#touch{display:none;position:absolute;bottom:45px;left:12px;gap:4px;z-index:2}#touch button{touch-action:none;user-select:none}#touch .touchrow{display:flex;justify-content:center;gap:4px}@media(pointer:coarse){#touch{display:grid}#lock{display:none}}@media(max-width:760px){header{height:auto;min-height:58px;flex-wrap:wrap;gap:5px}header strong{font-size:12px}header button{padding:6px}#layout{top:94px}#menuToggle{display:block}aside{position:absolute;top:0;bottom:0;left:0;width:200px}aside.closed{display:none}#panel{width:min(320px,calc(100% - 20px))}}
+</style></head><body>
+<header><button id="menuToggle">☰ 도구</button><strong>역학과 에너지 · 3D 실험실 v1.2</strong><span id="clock">0.00 s</span><button id="play" class="primary">▶ 재생</button><button id="step">한 스텝</button><button id="reset">전체 초기화</button><select id="speed" aria-label="시간 배속"><option value=".05">0.05×</option><option value=".1">0.1×</option><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select><button id="save">저장</button><button id="load">열기</button><input type="file" id="file" accept=".json,application/json" hidden style="display:none"></header>
+<div id="layout"><aside id="menu"><h2>실험 도구</h2><p class="note">선택 후 격자 바닥을 클릭해 배치</p><div id="tools"></div><h3>배치된 도구</h3><div id="objects"></div></aside><main id="viewport"><canvas id="world" tabindex="0" aria-label="3D 격자 실험 공간"></canvas><div id="cross">+</div><div id="hint"></div><div id="coords"></div><div id="touch"><div class="touchrow"><button data-move="w">↑</button></div><div class="touchrow"><button data-move="a">←</button><button data-move="s">↓</button><button data-move="d">→</button></div><div class="touchrow"><button data-move="space">▲ 상승</button><button data-move="q">▼ 하강</button></div><button id="touchResults">결과 보기</button></div><section id="panel" hidden><div class="panelHead"><h2 id="panelTitle"></h2><button id="close" aria-label="닫기">×</button></div><div class="panelBody" id="panelBody"></div><div class="panelFoot" id="panelFoot"></div></section></main></div>
+<script id="physics-core">
+
+"use strict";
+class Vector3 {
+  constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}
+  add(v){return new Vector3(this.x+v.x,this.y+v.y,this.z+v.z);}
+  sub(v){return new Vector3(this.x-v.x,this.y-v.y,this.z-v.z);}
+  scale(k){return new Vector3(this.x*k,this.y*k,this.z*k);}
+  dot(v){return this.x*v.x+this.y*v.y+this.z*v.z;}
+  cross(v){return new Vector3(this.y*v.z-this.z*v.y,this.z*v.x-this.x*v.z,this.x*v.y-this.y*v.x);}
+  length(){return Math.hypot(this.x,this.y,this.z);}
+  normalized(){const n=this.length();return n?this.scale(1/n):new Vector3();}
+  toArray(){return [this.x,this.y,this.z];}
+}
+class Body {
+  constructor({id,mass,radius=.4,position,velocity,force=new Vector3(),gravity=9.81,color="#89e3c0",name}){
+    if(!Number.isFinite(mass)||mass<=0||!Number.isFinite(radius)||radius<=0||!Number.isFinite(gravity)||gravity<0||![position,velocity,force].every(v=>v instanceof Vector3&&v.toArray().every(Number.isFinite)))throw Error("유효하지 않은 물리 조건");
+    Object.assign(this,{id,mass,radius,position,velocity,force,gravity,color,name:name||id});
+  }
+  springForce(){return this.spring?new Vector3(-this.spring.k*(this.position.x-this.spring.x0),0,0):new Vector3();}
+  springPotential(){return this.spring?.k?0.5*this.spring.k*(this.position.x-this.spring.x0)**2:0;}
+  netForce(){return this.force.add(new Vector3(0,-this.mass*this.gravity,0)).add(this.springForce());}
+  acceleration(){return this.netForce().scale(1/this.mass);}
+  momentum(){return this.velocity.scale(this.mass);}
+  kinetic(){return .5*this.mass*this.velocity.dot(this.velocity);}
+  potential(){return this.mass*this.gravity*this.position.y;}
+}
+class Integrator {
+  static update(body,dt,method="exact"){
+    if(!(dt>0&&Number.isFinite(dt)))throw Error("잘못된 시간 간격");
+    const a=body.acceleration(),v=body.velocity;
+    if(method==="exact"&&body.spring){
+      const omega=Math.sqrt(body.spring.k/body.mass),eq=body.spring.x0+body.force.x/body.spring.k,d=body.position.x-eq,c=Math.cos(omega*dt),s=Math.sin(omega*dt);
+      body.position=new Vector3(eq+d*c+v.x/omega*s,body.position.y,body.position.z);
+      body.velocity=new Vector3(-d*omega*s+v.x*c,0,0);return;
+    }
+    if(method==="exact")body.position=body.position.add(v.scale(dt)).add(a.scale(.5*dt*dt));
+    else if(method==="euler")body.position=body.position.add(v.add(a.scale(dt)).scale(dt));
+    else throw Error("알 수 없는 적분 방식");
+    body.velocity=method==="exact"&&body.spring?v.add(a.add(body.acceleration()).scale(dt/2)):v.add(a.scale(dt));
+  }
+}
+class PhysicsWorld {
+ constructor(bodies,{method="exact",dt=1/120,restitution=1,floor=false,stick=false,muS=0,muK=0,spring=null}={}){
+   if(!bodies.length||!Number.isFinite(restitution)||restitution<0||restitution>1||!Number.isFinite(dt)||dt<=0)throw Error("잘못된 실험 조건");
+   if(!Number.isFinite(muS)||!Number.isFinite(muK)||muS<muK||muK<0)throw Error("마찰 계수 조건: μs ≥ μk ≥ 0");
+   if(spring&&(!Number.isFinite(spring.k)||spring.k<=0||!Number.isFinite(spring.x0)||bodies.length!==1||floor||bodies[0].gravity!==0||Math.abs(bodies[0].velocity.y)+Math.abs(bodies[0].velocity.z)+Math.abs(bodies[0].force.y)+Math.abs(bodies[0].force.z)>1e-9))throw Error("용수철은 무중력·단일 물체의 X축 운동에서 사용하세요.");
+   Object.assign(this,{bodies,method,dt,restitution,floor,stick,muS,muK,spring,steps:0,collisionCount:0,floorCount:0,lastEvent:null,substepLimitHit:false,externalWork:0,frictionLoss:0,collisionLoss:0});
+   if(spring){const b=bodies[0];b.spring=spring;const shifted=spring.x0+b.force.x/spring.k,amp=Math.hypot(b.position.x-shifted,b.velocity.x*Math.sqrt(b.mass/spring.k));this.springAnchorX=Math.min(spring.x0,shifted-amp)-1.5;}
+   this.initialMechanical=this.mechanical();
+   this.initialMomentum=this.momentum();this.initialKinetic=this.kinetic();
+ }
+ get time(){return this.steps*this.dt;}
+ momentum(){return this.bodies.reduce((p,b)=>p.add(b.momentum()),new Vector3());}
+ kinetic(){return this.bodies.reduce((k,b)=>k+b.kinetic(),0);}
+ gravityEnergy(){return this.bodies.reduce((k,b)=>k+b.potential(),0);}
+ springEnergy(){return this.bodies.reduce((k,b)=>k+b.springPotential(),0);}
+ mechanical(){return this.kinetic()+this.gravityEnergy()+this.springEnergy();}
+ accounted(){return this.mechanical()+this.frictionLoss+this.collisionLoss;}
+ expected(){return this.initialMechanical+this.externalWork;}
+ energyResidual(){return this.accounted()-this.expected();}
+ // Coulomb sliding friction on a horizontal plane; no rolling or rotational energy.
+ supported(b){return this.floor&&Math.abs(b.position.y-b.radius)<1e-8&&Math.abs(b.velocity.y)<1e-8&&b.netForce().y<=0;}
+ integrate(b,h,depth=0){
+   const old=b.position;
+   b.frictionForce=new Vector3();
+   if(this.supported(b)){
+     const F=b.netForce(),N=Math.max(0,-F.y),horizontal=new Vector3(F.x,0,F.z),m=b.mass,mu=this.muK*N;
+     let v=new Vector3(b.velocity.x,0,b.velocity.z),p=b.position;
+     // Static friction balances the external horizontal force up to μs N, exactly.
+     function advance(v,a,t){return {v:v.add(a.scale(t)),d:v.scale(t).add(a.scale(.5*t*t))};}
+     const rest=(t)=>{
+       if(horizontal.length()<=this.muS*N+1e-10){b.frictionForce=horizontal.scale(-1);return {v:new Vector3(),d:new Vector3(),loss:0};}
+       const direction=horizontal.normalized();b.frictionForce=direction.scale(-mu);const q=advance(new Vector3(),horizontal.add(b.frictionForce).scale(1/m),t);q.loss=mu*q.d.length();return q;
+     };
+     let q;
+     if(v.length()<1e-10){q=rest(h);}
+     else {
+       const unit=v.normalized();b.frictionForce=unit.scale(-mu);
+       const a=horizontal.add(b.frictionForce).scale(1/m),along=a.dot(unit),side=a.sub(unit.scale(along)).length(),tStop=along<0?-v.length()/along:Infinity;
+       if(tStop<=h&&side<1e-8){const first=advance(v,a,tStop),second=rest(h-tStop);q={v:second.v,d:first.d.add(second.d),loss:mu*first.d.length()+second.loss};}
+       else if(tStop<=h){
+         // Near rest with non-parallel force: impulse projection prevents friction-induced reversal.
+         const trial=v.add(horizontal.scale(h/m)),speed=trial.length(),next=trial.normalized().scale(Math.max(0,speed-mu*h/m));
+         q={v:next,d:v.add(next).scale(h/2)};q.loss=mu*q.d.length();b.frictionForce=next.sub(trial).scale(m/h);
+       }else{q=advance(v,a,h);q.loss=mu*q.d.length();}
+     }
+     b.position=new Vector3(p.x+q.d.x,b.radius,p.z+q.d.z);b.velocity=q.v;this.frictionLoss+=q.loss;
+   }else{
+     // Split the exact ballistic step at the floor impact instead of integrating through the floor.
+     const ay=b.acceleration().y,endY=b.position.y+b.velocity.y*h+.5*ay*h*h;
+     if(this.floor&&this.method==="exact"&&depth<4&&b.position.y>=b.radius-1e-9&&endY<b.radius-1e-10){
+       let lo=0,hi=h;
+       for(let i=0;i<40;i++){const t=(lo+hi)/2,y=b.position.y+b.velocity.y*t+.5*ay*t*t;if(y>b.radius)lo=t;else hi=t;}
+       const hit=(lo+hi)/2;if(hit>1e-12)Integrator.update(b,hit,this.method);
+       b.position=new Vector3(b.position.x,b.radius,b.position.z);this.externalWork+=b.force.dot(b.position.sub(old));this.floorContact(b);
+       if(h-hit>1e-12)this.integrate(b,h-hit,depth+1);
+       return;
+     }
+     Integrator.update(b,h,this.method);
+   }
+   this.externalWork+=b.force.dot(b.position.sub(old));
+ }
+ center(){const mass=this.bodies.reduce((m,b)=>m+b.mass,0);return this.bodies.reduce((p,b)=>p.add(b.position.scale(b.mass)),new Vector3()).scale(1/mass);}
+ floorContact(b){
+   if(!this.floor||b.position.y>b.radius+1e-10)return;
+   b.position=new Vector3(b.position.x,b.radius,b.position.z);
+   if(b.velocity.y>=0)return;
+   const before=b.momentum(),k=b.kinetic(),vy=b.velocity.y;
+   // 아주 작은 반발은 정지 접촉으로 처리한다. 지속적인 수직항력은 충돌 기록에서 제외한다.
+   const next=Math.abs(vy)<.15?0:-vy*this.restitution;
+   b.velocity=new Vector3(b.velocity.x,next,b.velocity.z);
+   this.collisionLoss+=Math.max(0,k-b.kinetic());
+   if(Math.abs(vy)>=.15){const after=b.momentum();this.floorCount++;this.lastEvent={type:"바닥 충돌 · "+b.name,before,after,impulse:after.sub(before).length(),loss:k-b.kinetic()};}
+ }
+ pair(i,j){
+   const a=this.bodies[i],b=this.bodies[j],d=b.position.sub(a.position),distance=d.length(),min=a.radius+b.radius;
+   if(distance>min+1e-9)return false;
+   const rv=b.velocity.sub(a.velocity);
+   const n=distance>1e-10?d.scale(1/distance):(rv.length()>1e-10?rv.normalized().scale(-1):new Vector3(1,0,0));
+   const vn=rv.dot(n),ia=1/a.mass,ib=1/b.mass;
+   if(vn< -1e-9){this.contactChanged=true;
+     const before=a.momentum().add(b.momentum()),k=a.kinetic()+b.kinetic();
+     if(this.stick){
+       const mass=a.mass+b.mass,v=before.scale(1/mass),p=a.position.scale(a.mass).add(b.position.scale(b.mass)).scale(1/mass);
+       const merged=new Body({id:a.id+"+"+b.id,name:a.name+"+"+b.name,mass,radius:Math.cbrt(a.radius**3+b.radius**3),position:p,velocity:v,force:a.force.add(b.force),gravity:a.gravity,color:a.color});
+       this.lastEvent={type:"완전 비탄성 결합 · "+a.name+" / "+b.name,before,after:merged.momentum(),impulse:v.sub(a.velocity).scale(a.mass).length(),loss:k-merged.kinetic()};
+       this.collisionLoss+=Math.max(0,this.lastEvent.loss);this.bodies.splice(j,1);this.bodies.splice(i,1,merged);this.collisionCount++;return true;
+     }
+     const jn=-(1+this.restitution)*vn/(ia+ib),imp=n.scale(jn);
+     a.velocity=a.velocity.sub(imp.scale(ia));b.velocity=b.velocity.add(imp.scale(ib));
+     const after=a.momentum().add(b.momentum());
+     this.lastEvent={type:(this.restitution===1?"탄성":this.restitution===0?"법선 반발 없음":"비탄성")+" 충돌 · "+a.name+" / "+b.name,before,after,impulse:jn,loss:k-a.kinetic()-b.kinetic()};this.collisionLoss+=Math.max(0,this.lastEvent.loss);this.collisionCount++;
+   }
+   const overlap=min-distance;
+   if(overlap>1e-10){this.contactChanged=true;const correction=n.scale((overlap+1e-9)/(ia+ib));a.position=a.position.sub(correction.scale(ia));b.position=b.position.add(correction.scale(ib));}
+   return false;
+ }
+ step(){
+   // 고속 물체가 한 스텝에서 서로 통과하지 않도록 이동 거리 기준 서브스텝을 사용한다.
+   const minR=Math.min(...this.bodies.map(b=>b.radius)),maxSpeed=Math.max(...this.bodies.map(b=>b.velocity.length()+b.acceleration().length()*this.dt));
+   const springSteps=this.spring?Math.ceil(this.dt*Math.sqrt(this.spring.k/this.bodies[0].mass)/.025):1;
+   const requested=Math.max(1,this.method==="exact"?1:springSteps,(this.bodies.length>1||this.floor)?Math.ceil(2*maxSpeed*this.dt/(minR*.25)):1);if(requested>128)this.substepLimitHit=true;
+   const n=Math.min(128,requested),h=this.dt/n;
+   for(let s=0;s<n;s++){
+     for(const b of this.bodies){this.integrate(b,h);this.floorContact(b);}
+     // 인접한 여러 접촉에서 단일 패스의 잔여 겹침을 줄인다.
+     if(this.bodies.length<2)continue;
+     for(let iter=0;iter<3;iter++){
+       this.contactChanged=false;let merged=false;
+       outer:for(let i=0;i<this.bodies.length;i++)for(let j=i+1;j<this.bodies.length;j++)if(this.pair(i,j)){merged=true;break outer;}
+       for(const b of this.bodies)this.floorContact(b);
+       if(merged){iter--;continue;}if(!this.contactChanged)break;
+     }
+   }
+   this.steps++;
+ }
+}
+// 고2 교과 실험 모듈: 구속된 등속 원운동의 해석해와 정적 평형 방정식
+class CircularMotion {
+  constructor({mass,radius,speed,angle=0}){
+    if(![mass,radius,speed,angle].every(Number.isFinite)||mass<=0||radius<=0)throw Error("원운동 조건을 확인하세요.");
+    Object.assign(this,{mass,radius,speed,angle});
+  }
+  get omega(){return this.speed/this.radius;}
+  get period(){return this.speed===0?Infinity:2*Math.PI/Math.abs(this.omega);}
+  at(t){
+    if(!Number.isFinite(t)||t<0)throw Error("시간을 확인하세요.");
+    const theta=this.angle+this.omega*t,c=Math.cos(theta),s=Math.sin(theta);
+    const p=new Vector3(this.radius*c,0,this.radius*s),v=new Vector3(-this.speed*s,0,this.speed*c),a=p.scale(-this.omega*this.omega),f=a.scale(this.mass);
+    return {theta,p,v,a,f,speed:v.length(),force:f.length(),kinetic:.5*this.mass*v.dot(v),power:f.dot(v)};
+  }
+}
+class ForceEquilibrium {
+  constructor({mass,gravity,forces}){
+    if(!Number.isFinite(mass)||mass<=0||!Number.isFinite(gravity)||gravity<0||!Array.isArray(forces)||forces.some(f=>!Number.isFinite(f.mag)||f.mag<0||!Number.isFinite(f.angle)))throw Error("힘 조건을 확인하세요.");
+    this.mass=mass;this.gravity=gravity;this.forces=forces.map(f=>({name:f.name,vector:new Vector3(f.mag*Math.cos(f.angle),f.mag*Math.sin(f.angle),0)}));this.forces.push({name:"중력",vector:new Vector3(0,-mass*gravity,0)});
+  }
+  resultant(){return this.forces.reduce((v,f)=>v.add(f.vector),new Vector3());}
+  acceleration(){return this.resultant().scale(1/this.mass);}
+  balanced(){return this.resultant().length()<=1e-8*Math.max(1,...this.forces.map(f=>f.vector.length()));}
+  requiredForce(index){return this.forces.reduce((v,f,i)=>i===index?v:v.sub(f.vector),new Vector3());}
+}
+
+// 열역학: SI 단위로 계산한다. W>0은 기체가 외부에 한 일, Q>0은 흡수한 열.
+const GAS_R=8.31446261815324;
+class IdealGas {
+ constructor(n){if(!Number.isFinite(n)||n<=0)throw Error("기체량을 확인하세요.");this.n=n;this.cv=1.5*GAS_R;this.cp=this.cv+GAS_R;this.gamma=this.cp/this.cv;}
+ state(T,V){if(!Number.isFinite(T)||T<=0||!Number.isFinite(V)||V<=0)throw Error("절대온도와 부피는 양수입니다.");return {T,V,P:this.n*GAS_R*T/V,U:this.n*this.cv*T};}
+ entropy(a,b){return this.n*this.cv*Math.log(b.T/a.T)+this.n*GAS_R*Math.log(b.V/a.V);}
+}
+class GasProcess {
+ constructor({gas,T,V,type,ratio}){
+   if(!(gas instanceof IdealGas)||!["isothermal","isobaric","isochoric","adiabatic"].includes(type)||!Number.isFinite(ratio)||ratio<=0)throw Error("과정 및 변화 비율을 확인하세요.");
+   Object.assign(this,{gas,type,ratio,start:gas.state(T,V)});
+ }
+ at(f){if(!Number.isFinite(f)||f<0||f>1)throw Error("과정 진행률은 0~1입니다.");const a=this.start,g=this.gas;
+   const r=Math.exp(Math.log(this.ratio)*f);let T=a.T,V=a.V,W=0;
+   if(this.type==="isochoric"){T*=r;}
+   else{V*=r;if(this.type==="isobaric"){T*=r;W=a.P*(V-a.V);}else if(this.type==="isothermal"){W=g.n*GAS_R*a.T*Math.log(r);}else if(this.type==="adiabatic"){T*=r**(1-g.gamma);W=g.n*g.cv*(a.T-T);}}
+   const b=g.state(T,V),dU=b.U-a.U,Q=dU+W,dS=g.entropy(a,b);
+   return {...b,W,Q,dU,dS,residual:Q-W-dU};
+ }
+}
+// 상태 변화 방향은 과정 제약과 일치해야 하며, 최종 온도 또는 부피를 독립 입력으로 사용한다.
+const PROCESS_DIRECTIONS={isothermal:["expand","compress"],adiabatic:["expand","compress"],isobaric:["expand","compress","heat","cool"],isochoric:["heat","cool"]};
+const DIRECTION_NAMES={expand:"팽창",compress:"수축",heat:"가열",cool:"냉각"};
+function temperatureDirection(direction){return direction==="heat"||direction==="cool";}
+function processFromEndpoints({gas,T,V,type,direction,end}){
+ if(!PROCESS_DIRECTIONS[type]?.includes(direction))throw Error("선택한 과정에서 가능한 변화 방향을 선택하세요.");
+ if(!Number.isFinite(end)||end<=0)throw Error("최종값은 양수여야 합니다.");
+ const thermal=temperatureDirection(direction),initial=thermal?T:V,increase=direction==="expand"||direction==="heat";
+ if(increase?end<=initial:end>=initial)throw Error(DIRECTION_NAMES[direction]+"에서는 최종"+(thermal?" 온도":" 부피")+"가 초기값보다 "+(increase?"커야":"작아야")+" 합니다.");
+ const model=new GasProcess({gas,T,V,type,ratio:end/initial});model.direction=direction;model.target=end;return model;
+}
+class CarnotCycle {
+ constructor({gas,Th,Tc,V1,ratio}){
+   if(!(gas instanceof IdealGas)||!Number.isFinite(Th)||!Number.isFinite(Tc)||Th<=Tc||Tc<=0||!Number.isFinite(V1)||V1<=0||!Number.isFinite(ratio)||ratio<=1)throw Error("고온 열원 > 저온 열원 > 0, 팽창비 > 1이어야 합니다.");
+   Object.assign(this,{gas,Th,Tc,V1,ratio});const q=(Th/Tc)**(1/(gas.gamma-1));
+   const V2=V1*ratio,V3=V2*q,V4=V1*q;
+   this.legs=[new GasProcess({gas,T:Th,V:V1,type:"isothermal",ratio}),new GasProcess({gas,T:Th,V:V2,type:"adiabatic",ratio:q}),new GasProcess({gas,T:Tc,V:V3,type:"isothermal",ratio:1/ratio}),new GasProcess({gas,T:Tc,V:V4,type:"adiabatic",ratio:1/q})];
+   this.Qh=gas.n*GAS_R*Th*Math.log(ratio);this.Qc=gas.n*GAS_R*Tc*Math.log(ratio);this.Wnet=this.Qh-this.Qc;this.efficiency=1-Tc/Th;
+ }
+ at(f){if(!Number.isFinite(f)||f<0||f>4)throw Error("순환 진행률은 0~4입니다.");const i=Math.min(3,Math.floor(f));const p=this.legs[i].at(f-i);let Q=p.Q,W=p.W,dU=p.dU,dS=p.dS,Qin=Math.max(0,p.Q),Qout=Math.max(0,-p.Q);
+   for(let j=0;j<i;j++){const a=this.legs[j].at(1);Q+=a.Q;W+=a.W;dU+=a.dU;dS+=a.dS;Qin+=Math.max(0,a.Q);Qout+=Math.max(0,-a.Q);}
+   return {...p,leg:i,Q,W,dU,dS,Qin,Qout,residual:Q-W-dU,legQ:p.Q,legW:p.W};
+ }
+}
+</script>
+<script id="lab">
+"use strict";
+const $=id=>document.getElementById(id), V=(x=0,y=0,z=0)=>new Vector3(x,y,z), clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), rad=Math.PI/180, fmt=(v,d=3)=>Number.isFinite(v)?((Math.abs(v)>=1e7||(v!==0&&Math.abs(v)<10**(-d)))?v.toExponential(3):Number(v.toFixed(d)).toLocaleString("en-US",{maximumFractionDigits:d})):"∞";
+const N=(key,label,def,min,max,step=.1)=>({key,label,def,min,max,step}), S=(key,label,def,options)=>({key,label,def,options});
+const limits={temperatureMin:1,temperatureMax:20000,volumeMin:.01,volumeMax:10000,massMin:.01,massMax:1000,speed:100,force:1000,duration:300,height:500,gravity:100,radius:100,objects:64,view:2000,placement:1500};
+const duration=N("duration","실험 시간 (s)",6,.1,limits.duration,.1), mass=N("mass","질량 (kg)",1,limits.massMin,limits.massMax,.01), g=N("g","중력 가속도 (m/s²)",9.81,0,limits.gravity,.01);
+const typeNames={isothermal:"등온",isochoric:"등적",isobaric:"등압",adiabatic:"단열"};
+const defs={
+ motion:{name:"직선·포물선 운동",group:"역학",fields:[S("mode","운동 유형","projectile",{uniform:"등속 직선",force:"등가속도",fall:"자유 낙하",projectile:"포물선",bounce:"바닥 충돌"}),mass,N("height","초기 중심 높이 (m)",2,.4,limits.height),N("vx","초기 X 속도 (m/s)",4,-limits.speed,limits.speed),N("vy","초기 Y 속도 (m/s)",6,-limits.speed,limits.speed),N("vz","초기 Z 속도 (m/s)",0,-limits.speed,limits.speed),g,N("fx","X 방향 힘 (N)",0,-limits.force,limits.force),N("fy","Y 방향 힘 (N)",0,-limits.force,limits.force),N("fz","Z 방향 힘 (N)",0,-limits.force,limits.force),N("e","반발 계수",.7,0,1,.05),duration]},
+ friction:{name:"마찰·일과 에너지",group:"역학",fields:[mass,N("v","초기 속도 (m/s)",4,-limits.speed,limits.speed),N("force","입력한 힘 (N)",0,-limits.force,limits.force),g,N("ms","정지 마찰 계수",.5,0,5,.05),N("mk","운동 마찰 계수",.3,0,5,.05),duration]},
+ collision:{name:"두 물체의 충돌",group:"역학",fields:[S("mode","충돌 유형","elastic",{elastic:"탄성",inelastic:"비탄성",stick:"완전 비탄성",oblique:"비스듬한 충돌"}),N("m1","A 질량 (kg)",1,limits.massMin,limits.massMax,.01),N("m2","B 질량 (kg)",2,limits.massMin,limits.massMax,.01),N("v1","A 초기 X 속도 (m/s)",3,-limits.speed,limits.speed),N("v2","B 초기 X 속도 (m/s)",-1,-limits.speed,limits.speed),N("offset","B 초기 Z 위치 (m)",.4,-20,20),N("e","반발 계수",.5,0,1,.05),duration]},
+ spring:{name:"용수철 진동",group:"역학",fields:[mass,N("k","용수철 상수 (N/m)",12,.01,2000,.01),N("x","초기 변위 (m)",1.5,-100,100),N("v","초기 속도 (m/s)",0,-limits.speed,limits.speed),duration]},
+ circle:{name:"등속 원운동",group:"역학",fields:[mass,N("r","반지름 (m)",2,.1,limits.radius),N("v","접선 속도 (m/s)",4,-limits.speed,limits.speed),N("angle","초기 각도 (°)",0,-360,360,1),duration]},
+ balance:{name:"힘의 평형",group:"역학",fields:[mass,g,N("a","힘 A 크기 (N)",9.81,0,limits.force,.01),N("aa","힘 A 각도 (°)",90,-360,360,1),N("b","힘 B 크기 (N)",0,0,limits.force),N("ba","힘 B 각도 (°)",0,-360,360,1),N("c","힘 C 크기 (N)",0,0,limits.force),N("ca","힘 C 각도 (°)",180,-360,360,1)]},
+ process:{name:"상태 변화 · 피스톤",group:"열역학",fields:[S("type","과정","isothermal",typeNames),S("direction","변화 방향","expand",DIRECTION_NAMES),N("n","기체량 (mol)",1,.001,1000,.001),N("T","초기 온도 (K)",300,limits.temperatureMin,limits.temperatureMax,1),N("V","초기 부피 (L)",20,limits.volumeMin,limits.volumeMax,.01),N("end","최종 부피 (L)",40,limits.volumeMin,limits.volumeMax,.01),duration]},
+ carnot:{name:"카르노 기관",group:"열역학",fields:[N("n","기체량 (mol)",1,.001,1000,.001),N("Th","고온 열원 (K)",500,limits.temperatureMin,limits.temperatureMax,1),N("Tc","저온 열원 (K)",300,limits.temperatureMin,limits.temperatureMax,1),N("V","초기 부피 (L)",20,limits.volumeMin,limits.volumeMax,.01),N("ratio","등온 팽창비",2,1.01,100,.01),N("duration","한 순환 시간 (s)",16,.1,limits.duration,.1)]}
+};
+function defaults(type){return Object.fromEntries(defs[type].fields.map(f=>[f.key,f.def]));}
+function fieldRange(type,f,p){if(type==="process"&&f.key==="end"&&temperatureDirection(p.direction))return [limits.temperatureMin,limits.temperatureMax];return [f.min,f.max];}
+function validate(type,p){for(const f of defs[type].fields){const x=p[f.key],[min,max]=fieldRange(type,f,p);if(f.options){if(!Object.hasOwn(f.options,x))throw Error(f.label+" 선택값을 확인하세요.");}else if(!Number.isFinite(x)||x<min||x>max)throw Error(f.label+" 입력 범위: "+min+" ~ "+max);}}
+function makeModel(type,p){
+ validate(type,p);const B=(id,pos,vel,m=1,force=V(),gravity=0)=>new Body({id,name:id,mass:m,radius:.4,position:pos,velocity:vel,force,gravity,color:id==="B"?"#dd7d35":"#2582c2"});
+ if(type==="motion"){let vv=V(p.vx,p.vy,p.vz),ff=V(p.fx,p.fy,p.fz),gg=p.g;
+ if(p.mode==="uniform"){gg=0;ff=V();}if(p.mode==="force"){gg=0;}if(p.mode==="fall"){vv=V();ff=V();}if(p.mode==="projectile"||p.mode==="bounce")ff=V();
+ return new PhysicsWorld([B("A",V(0,p.height,0),vv,p.mass,ff,gg)],{floor:p.mode==="bounce",restitution:p.mode==="bounce"?p.e:0});}
+ if(type==="friction")return new PhysicsWorld([B("A",V(0,.4,0),V(p.v,0,0),p.mass,V(p.force,0,0),p.g)],{floor:true,restitution:0,muS:p.ms,muK:p.mk});
+ if(type==="collision")return new PhysicsWorld([B("A",V(-2,1,0),V(p.v1,0,0),p.m1),B("B",V(2,1,p.mode==="oblique"?p.offset:0),V(p.v2,0,0),p.m2)],{restitution:p.mode==="elastic"?1:p.mode==="stick"?0:p.e,stick:p.mode==="stick"});
+ if(type==="spring")return new PhysicsWorld([B("A",V(p.x,1,0),V(p.v,0,0),p.mass)],{spring:{k:p.k,x0:0}});
+ if(type==="circle")return new CircularMotion({mass:p.mass,radius:p.r,speed:p.v,angle:p.angle*rad});
+ if(type==="balance")return new ForceEquilibrium({mass:p.mass,gravity:p.g,forces:["a","b","c"].map(k=>({name:"힘 "+k.toUpperCase(),mag:p[k],angle:p[k+"a"]*rad}))});
+ if(type==="process")return processFromEndpoints({gas:new IdealGas(p.n),T:p.T,V:p.V/1000,type:p.type,direction:p.direction,end:p.end/(temperatureDirection(p.direction)?1:1000)});
+ if(type==="carnot")return new CarnotCycle({gas:new IdealGas(p.n),Th:p.Th,Tc:p.Tc,V1:p.V/1000,ratio:p.ratio});
+ throw Error("알 수 없는 도구");
+}
+let objects=[],nextId=1,playing=false,simTime=0,accum=0,placement=null,selected=null,panelMode="",lastSelected=null;
+function state(o){const m=o.model,p=o.params;if(m instanceof GasProcess)return m.at(clamp(o.t/p.duration,0,1));if(m instanceof CarnotCycle)return m.at(clamp(4*o.t/p.duration,0,4));if(m instanceof CircularMotion)return m.at(o.t);return null;}
+function metrics(o){const m=o.model,s=state(o),vec=v=>"("+v.toArray().map(x=>fmt(x,2)).join(", ")+")";
+ if(m instanceof PhysicsWorld){const arr=[["시간 (s)",fmt(o.t)],["전체 운동량 (kg·m/s)",vec(m.momentum())],["운동 에너지 (J)",fmt(m.kinetic())],["중력 위치 에너지 (J)",fmt(m.gravityEnergy())],["탄성 에너지 (J)",fmt(m.springEnergy())],["역학적 에너지 (J)",fmt(m.mechanical())],["입력한 힘이 한 일 (J)",fmt(m.externalWork)],["마찰에 의한 전환 (J)",fmt(m.frictionLoss)],["충돌에 의한 전환 (J)",fmt(m.collisionLoss)],["에너지 수지 오차 (J)",m.energyResidual().toExponential(2)],["충돌 횟수",m.collisionCount+m.floorCount]];for(const b of m.bodies)arr.push([b.name+" 위치 (m)",vec(b.position)],[b.name+" 속도 (m/s)",vec(b.velocity)],[b.name+" 운동량 (kg·m/s)",vec(b.momentum())]);if(m.lastEvent)arr.push(["최근 충돌",m.lastEvent.type],["충격량 (N·s)",fmt(m.lastEvent.impulse)],["충돌 전 운동량",vec(m.lastEvent.before)],["충돌 후 운동량",vec(m.lastEvent.after)]);return arr;}
+ if(m instanceof CircularMotion)return [["시간 (s)",fmt(o.t)],["속력 (m/s)",fmt(s.speed)],["구심 가속도 (m/s²)",fmt(s.a.length())],["구심력 (N)",fmt(s.force)],["주기 (s)",fmt(m.period)],["운동 에너지 (J)",fmt(s.kinetic)],["구심력이 한 일 (J)","0"],["구심력의 일률 (W)",fmt(s.power)]];
+ if(m instanceof ForceEquilibrium)return [["평형 여부",m.balanced()?"평형":"불평형"],["알짜힘 (N)",vec(m.resultant())],["알짜힘 크기 (N)",fmt(m.resultant().length())],["가속도 (m/s²)",vec(m.acceleration())]];
+ const arr=[["시간 (s)",fmt(o.t)],["온도 (K)",fmt(s.T)],["부피 (L)",fmt(s.V*1000)],["압력 (kPa)",fmt(s.P/1000)],["내부 에너지 변화 ΔU (J)",fmt(s.dU)],["흡수한 열 Q (J)",fmt(s.Q)],["기체가 한 일 W (J)",fmt(s.W)],["제1법칙 오차 (J)",s.residual.toExponential(2)]];
+ if(m instanceof CarnotCycle)arr.push(["현재 과정",["등온 팽창","단열 팽창","등온 압축","단열 압축"][s.leg]],["한 사이클 흡수 열 (J)",fmt(m.Qh)],["한 사이클 방출 열 (J)",fmt(m.Qc)],["한 사이클 순일 (J)",fmt(m.Wnet)],["열효율 (%)",fmt(m.efficiency*100)]);return arr;
+}
+function record(o){const m=o.model,s=state(o);let row={t:o.t};if(m instanceof PhysicsWorld)Object.assign(row,{K:m.kinetic(),U:m.gravityEnergy()+m.springEnergy(),E:m.mechanical(),W:m.externalWork,loss:m.frictionLoss+m.collisionLoss,px:m.momentum().x,py:m.momentum().y,pz:m.momentum().z});else if(m instanceof CircularMotion)Object.assign(row,{K:s.kinetic,F:s.force,v:s.speed});else if(m instanceof ForceEquilibrium)Object.assign(row,{F:m.resultant().length()});else Object.assign(row,{V:s.V*1000,P:s.P/1000,T:s.T,Q:s.Q,W:s.W,dU:s.dU});if(o.history.at(-1)?.t===row.t)o.history[o.history.length-1]=row;else o.history.push(row);}
+function configure(o,p){const model=makeModel(o.type,p);o.params={...p};o.model=model;o.maxV=null;o.t=0;o.done=false;o.history=[];o.impact=Infinity;if(o.type==="motion"&&["fall","projectile"].includes(p.mode)){const b=model.bodies[0],y=b.position.y-b.radius,v=b.velocity.y,g=b.gravity;if(g>0)o.impact=(v+Math.sqrt(v*v+2*g*y))/g;else if(v<0)o.impact=-y/v;else if(y===0&&v===0)o.impact=0;}record(o);}
+function add(type,x,z,p=defaults(type),id=nextId++){const o={id,type,x,z};configure(o,p);objects.push(o);return o;}
+function advance(dt){simTime+=dt;for(const o of objects){if(o.done||o.model instanceof ForceEquilibrium)continue;const m=o.model,limit=o.params.duration; if(o.t+1e-9>=limit){o.done=true;continue;}if(m instanceof PhysicsWorld){const end=Math.min(limit,o.impact);if(o.t+dt>=end-1e-10){const h=Math.max(0,end-o.t);if(h>1e-12){if(h>=dt-1e-10)m.step();else for(const b of m.bodies)m.integrate(b,h);}o.t=end;o.done=true;if(o.impact<=limit){const b=m.bodies[0];b.position=V(b.position.x,b.radius,b.position.z);}}else{m.step();o.t=m.time;}}else o.t=Math.min(limit,o.t+dt);if(o.t>=limit-1e-9)o.done=true;if(o.done||o.t-o.history.at(-1).t>=.05-1e-9)record(o);}}
+function setPlaying(v){playing=v;accum=0;$("play").textContent=v?"Ⅱ 일시정지":"▶ 재생";$("step").disabled=v;}
+function resetAll(){for(const o of objects)configure(o,o.params);simTime=0;setPlaying(false);refreshResult();}
+</script>
+<script id="render">
+const canvas=$("world"),ctx=canvas.getContext("2d"),camera={p:V(0,3.4,9),yaw:0,pitch:-.22},keys=new Set();
+let width=1,height=1,focal=1,forward,right,up,faces=[],lines=[],labels=[],hits=[],pointer={x:0,y:0},drag=null,dirty=true;
+function basis(){forward=V(Math.sin(camera.yaw)*Math.cos(camera.pitch),Math.sin(camera.pitch),-Math.cos(camera.yaw)*Math.cos(camera.pitch));right=V(Math.cos(camera.yaw),0,Math.sin(camera.yaw));up=right.cross(forward);}
+function view(p){const d=p.sub(camera.p);return {x:d.dot(right),y:d.dot(up),z:d.dot(forward)};}
+function project(p){return {x:width/2+focal*p.x/p.z,y:height/2-focal*p.y/p.z,z:p.z};}
+function clipPoly(points){const a=[];for(let i=0;i<points.length;i++){const p=points[i],q=points[(i+1)%points.length],pi=p.z>=.13,qi=q.z>=.13;if(pi)a.push(p);if(pi!==qi){const t=(.13-p.z)/(q.z-p.z);a.push({x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,z:.13});}}return a;}
+function face(points,color,owner=null){const p=clipPoly(points.map(view));if(p.length<3)return;const q=p.map(project);if(q.every(v=>v.x<0)||q.every(v=>v.x>width)||q.every(v=>v.y<0)||q.every(v=>v.y>height))return;faces.push({q,color,owner,z:p.reduce((n,v)=>n+v.z,0)/p.length});}
+function line(a,b,color="#71899a",w=1){let p=view(a),q=view(b);if(p.z<.13&&q.z<.13)return;if(p.z<.13||q.z<.13){if(q.z<.13)[p,q]=[q,p];const t=(.13-p.z)/(q.z-p.z);p={x:p.x+(q.x-p.x)*t,y:p.y+(q.y-p.y)*t,z:.13};}p=project(p);q=project(q);lines.push({p,q,color,w,z:(p.z+q.z)/2});}
+function drawLine(l){ctx.strokeStyle=l.color;ctx.lineWidth=l.w;ctx.beginPath();ctx.moveTo(l.p.x,l.p.y);ctx.lineTo(l.q.x,l.q.y);ctx.stroke();}
+function label(p,text){const q=view(p);if(q.z>.2){const s=project(q);if(s.x>0&&s.x<width&&s.y>0&&s.y<height)labels.push({p:s,text});}}
+function shades(color,k){let n=parseInt(color.slice(1),16);return "#"+[n>>16&255,n>>8&255,n&255].map(c=>Math.round(clamp(c*k,0,255)).toString(16).padStart(2,"0")).join("");}
+function box(p,sx,sy,sz,color,o){const a=sx/2,b=sy/2,c=sz/2,pts=[V(-a,-b,-c),V(a,-b,-c),V(a,b,-c),V(-a,b,-c),V(-a,-b,c),V(a,-b,c),V(a,b,c),V(-a,b,c)].map(q=>q.add(p));for(const [i,f] of [[0,[0,1,2,3]],[1,[4,7,6,5]],[2,[0,4,5,1]],[3,[3,2,6,7]],[4,[0,3,7,4]],[5,[1,5,6,2]]])face(f.map(j=>pts[j]),shades(color,[.76,.9,.62,1,.82,.68][i]),o);}
+function cylinder(p,r,h,color,o){const n=12,low=[],high=[];for(let i=0;i<n;i++){const a=2*Math.PI*i/n;low.push(p.add(V(r*Math.cos(a),0,r*Math.sin(a))));high.push(low[i].add(V(0,h,0)));}for(let i=0;i<n;i++){const j=(i+1)%n;face([low[i],low[j],high[j],high[i]],shades(color,.78+.18*Math.cos(i*2*Math.PI/n-.6)),o);}face(high,color,o);face(low,shades(color,.7),o);}
+function sphere(p,r,color,o){const n=10,m=6;const rings=[];for(let j=0;j<=m;j++){const a=Math.PI*j/m;rings.push(Array.from({length:n},(_,i)=>p.add(V(r*Math.sin(a)*Math.cos(i*2*Math.PI/n),r*Math.cos(a),r*Math.sin(a)*Math.sin(i*2*Math.PI/n)))));}for(let j=0;j<m;j++)for(let i=0;i<n;i++){const k=(i+1)%n;face([rings[j][i],rings[j][k],rings[j+1][k],rings[j+1][i]],shades(color,.66+.17*Math.cos(i*2*Math.PI/n-.6)+.19*Math.cos(j*Math.PI/m)),o);}}
+function arrow(a,b,color){const d=b.sub(a),n=d.length();if(n<.001)return;line(a,b,color,2.2);const v=d.normalized(),u=v.cross(Math.abs(v.y)>.9?V(1,0,0):V(0,1,0)).normalized(),k=Math.min(.27,n*.35);line(b,b.sub(v.scale(k)).add(u.scale(k*.55)),color,2);line(b,b.sub(v.scale(k)).sub(u.scale(k*.55)),color,2);}
+function mesh(o){const base=V(o.x,0,o.z),p=o.params,m=o.model,s=state(o);if(base.sub(camera.p).length()>limits.view+(m instanceof CircularMotion?m.radius:0)&&!(m instanceof PhysicsWorld&&m.bodies.some(b=>base.add(b.position).sub(camera.p).length()<=limits.view)))return;
+ box(base.add(V(0,.055,0)),1.4,.11,1.4,selected===o?"#4592c9":"#718b9c",o);label(base.add(V(0,.14,.83)),o.id+" · "+defs[o.type].name+(o.done?" · 완료":""));
+ if(m instanceof PhysicsWorld){if(o.type==="collision")line(base.add(V(-2,.04,0)),base.add(V(2,.04,0)),"#657c8d",2);if(o.type==="spring"){const b=m.bodies[0],start=base.add(V(m.springAnchorX,1,0)),end=base.add(b.position).sub(V(b.radius,0,0));box(start.add(V(0,-.48,0)),.26,1.05,.6,"#536b7b",o);let prev=start;for(let i=1;i<=40;i++){const t=i/40,a=t*10*Math.PI,q=start.add(end.sub(start).scale(t)).add(V(0,.14*Math.sin(a),.14*Math.cos(a)));line(prev,q,"#394c5b",2);prev=q;}line(prev,end,"#394c5b",2);}
+ for(const b of m.bodies){const q=base.add(b.position);sphere(q,b.radius,b.color,o);if(q.y>.5)line(base.add(V(b.position.x,.02,b.position.z)),q.sub(V(0,b.radius,0)),"#9aaab4");const v=b.velocity;if(v.length()>.01)arrow(q,q.add(v.scale(Math.min(.25,2/v.length()))),"#2374ba");}}
+ else if(m instanceof CircularMotion){const h=.7;let a=base.add(V(m.radius,h,0));for(let i=1;i<=48;i++){const t=i*2*Math.PI/48,b=base.add(V(m.radius*Math.cos(t),h,m.radius*Math.sin(t)));line(a,b,"#637e92",1.5);a=b;}const q=base.add(s.p).add(V(0,h,0));cylinder(base,.12,h,"#6b8190",o);sphere(q,.3,"#2889c3",o);arrow(q,base.add(V(0,h,0)),"#d55942");arrow(q,q.add(s.v.scale(Math.min(.25,1.5/Math.max(.001,s.speed)))),"#2875ae");}
+ else if(m instanceof ForceEquilibrium){const q=base.add(V(0,1.4,0));box(base.add(V(0,.65,0)),.18,1.2,.18,"#728b9b",o);box(q,.65,.65,.65,"#4387af",o);const max=Math.max(1,...m.forces.map(f=>f.vector.length()),m.resultant().length());for(const f of m.forces)arrow(q,q.add(f.vector.scale(2/max)),f.name==="중력"?"#cf5245":"#366da5");arrow(q,q.add(m.resultant().scale(2/max)),"#17906d");}
+ else {const maxV=o.maxV??(o.maxV=m instanceof CarnotCycle?Math.max(...m.legs.map(l=>Math.max(l.start.V,l.at(1).V))):Math.max(m.start.V,m.at(1).V)),h=2.5*s.V/maxV,T=s.T;const t=clamp((T-200)/300,0,1),col="#"+[Math.round(75+150*t),Math.round(167-30*t),Math.round(202-130*t)].map(v=>v.toString(16).padStart(2,"0")).join("");cylinder(base.add(V(0,.16,0)),.63,h,col,o);cylinder(base.add(V(0,.16+h,0)),.69,.13,"#596c79",o);cylinder(base.add(V(0,.29+h,0)),.085,Math.max(.12,2.7-h),"#778a93",o);for(let i=0;i<4;i++){const a=(i+.5)*Math.PI/2,q=base.add(V(.72*Math.cos(a),.12,.72*Math.sin(a)));line(q,q.add(V(0,2.8,0)),"#687f8d",2);}cylinder(base.add(V(0,2.92,0)),.75,.08,"#718b9c",o);if(m instanceof CarnotCycle){box(base.add(V(-1.03,.25,0)),.48,.5,.64,"#cf6e46",o);box(base.add(V(1.03,.25,0)),.48,.5,.64,"#4a9bbe",o);}}
+}
+function rayGround(x,y){const d=forward.add(right.scale((x-width/2)/focal)).add(up.scale(-(y-height/2)/focal));if(d.y>=-.001)return null;const t=-camera.p.y/d.y;if(t<0||t>limits.placement)return null;const p=camera.p.add(d.scale(t));return V(Math.round(p.x),0,Math.round(p.z));}
+function pointIn(p,q){let inside=false;for(let i=0,j=q.length-1;i<q.length;j=i++){const a=q[i],b=q[j];if((a.y>p.y)!==(b.y>p.y)&&p.x<(b.x-a.x)*(p.y-a.y)/(b.y-a.y)+a.x)inside=!inside;}return inside;}
+function picked(x,y){for(let i=hits.length-1;i>=0;i--)if(pointIn({x,y},hits[i].q))return hits[i].owner;return null;}
+function validPlace(p){return p&&!objects.some(o=>Math.hypot(o.x-p.x,o.z-p.z)<2)&&objects.length<limits.objects;}
+function render(){const r=canvas.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.5);width=r.width;height=r.height;if(width<1||height<1)return;if(canvas.width!==Math.round(width*d)||canvas.height!==Math.round(height*d)){canvas.width=Math.round(width*d);canvas.height=Math.round(height*d);}ctx.setTransform(d,0,0,d,0,0);focal=height/(2*Math.tan(60*rad/2));basis();faces=[];lines=[];labels=[];hits=[];ctx.fillStyle="#dbe7ef";ctx.fillRect(0,0,width,height);const horizon=height/2+focal*Math.tan(camera.pitch);ctx.fillStyle="#edf0f1";ctx.fillRect(0,clamp(horizon,0,height),width,height-clamp(horizon,0,height));
+ const cx=Math.round(camera.p.x/100)*100,cz=Math.round(camera.p.z/100)*100,span=limits.view,near=Math.max(40,Math.ceil(camera.p.y/5)*10);
+ // Distant grid lines use coarser spacing to retain performance.
+ const gx=Math.round(camera.p.x),gz=Math.round(camera.p.z);
+ for(let i=-span;i<=span;i+=100){const x=cx+i,z=cz+i;if(Math.abs(x-gx)>near)line(V(x,0,cz-span),V(x,0,cz+span),"#9facb6",1);if(Math.abs(z-gz)>near)line(V(cx-span,0,z),V(cx+span,0,z),"#9facb6",1);}
+ for(let i=-near;i<=near;i++){const x=gx+i,z=gz+i;if((camera.p.y<60&&Math.abs(i)<=40)||x%10===0)line(V(x,0,cz-span),V(x,0,cz+span),x%10===0?"#a3b2bc":"#c9d1d7",x%10===0?1.15:.65);if((camera.p.y<60&&Math.abs(i)<=40)||z%10===0)line(V(cx-span,0,z),V(cx+span,0,z),z%10===0?"#a3b2bc":"#c9d1d7",z%10===0?1.15:.65);}
+ for(const l of lines)drawLine(l);lines=[];
+ for(const o of objects)mesh(o);
+ if(placement){const pt=document.pointerLockElement===canvas?{x:width/2,y:height/2}:pointer,p=rayGround(pt.x,pt.y);if(p){box(p.add(V(0,.08,0)),1.4,.16,1.4,validPlace(p)?"#42a977":"#d86050",null);label(p.add(V(0,.3,0)),validPlace(p)?"클릭하여 배치":"배치 불가");}}
+ const primitives=[...faces,...lines].sort((a,b)=>b.z-a.z);for(const f of primitives){if(!Array.isArray(f.q)){drawLine(f);continue;}ctx.fillStyle=f.color;ctx.beginPath();ctx.moveTo(f.q[0].x,f.q[0].y);for(let i=1;i<f.q.length;i++)ctx.lineTo(f.q[i].x,f.q[i].y);ctx.closePath();ctx.fill();if(f.owner)hits.push(f);}
+ ctx.font="12px system-ui";ctx.textAlign="center";for(const l of labels){const w=ctx.measureText(l.text).width+10;ctx.fillStyle="#ffffffde";ctx.fillRect(l.p.x-w/2,l.p.y-16,w,19);ctx.fillStyle="#243746";ctx.fillText(l.text,l.p.x,l.p.y-2);}
+ $("coords").textContent="격자 1 / 10 / 100 m  |  X "+fmt(camera.p.x,1)+" · Y "+fmt(camera.p.y,1)+" · Z "+fmt(camera.p.z,1)+"  |  도구 "+objects.length+"/"+limits.objects;dirty=false;
+}
+function look(dx,dy){camera.yaw+=dx*.0035;camera.pitch=clamp(camera.pitch-dy*.0035,-1.45,1.45);dirty=true;}
+function move(dt){if(!keys.size)return;const f=(keys.has("w")?1:0)-(keys.has("s")?1:0),r=(keys.has("d")?1:0)-(keys.has("a")?1:0);if(f||r){const v=V(Math.sin(camera.yaw)*f+Math.cos(camera.yaw)*r,0,-Math.cos(camera.yaw)*f+Math.sin(camera.yaw)*r).normalized();camera.p=camera.p.add(v.scale(dt*(keys.has("shift")?35:4.5)));dirty=true;}const vertical=(keys.has("space")||keys.has("e")?1:0)-(keys.has("q")?1:0);if(vertical){camera.p.y=clamp(camera.p.y+dt*(keys.has("shift")?25:3)*vertical,1.4,limits.height);dirty=true;}}
+</script>
+<script id="ui">
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function hint(s){$("hint").textContent=s|| (placement?defs[placement].name+" 배치 중 · 바닥 클릭 · ESC 취소":"WASD 이동 · Space 상승 · Q 하강 · 마우스 시점 · 좌클릭 설정 · 우클릭 결과");}
+function closePanel(){selected=null;panelMode="";$("panel").hidden=true;dirty=true;keys.clear();}
+function list(){const el=$("objects");el.replaceChildren();if(!objects.length){el.textContent="아직 도구 없음";return;}for(const o of objects){const b=document.createElement("button");b.textContent=o.id+" · "+defs[o.type].name;b.onclick=()=>openSettings(o);b.oncontextmenu=e=>{e.preventDefault();openResult(o);};el.append(b);}}
+function selectTool(type){closePanel();placement=type;hint();dirty=true;if(innerWidth<=760)$("menu").classList.add("closed");}
+for(const group of ["역학","열역학"]){const h=document.createElement("h3");h.textContent=group;$("tools").append(h);for(const [k,d] of Object.entries(defs)){if(d.group!==group)continue;const b=document.createElement("button");b.textContent="+ "+d.name;b.onclick=()=>selectTool(k);$("tools").append(b);}}
+const lock=document.createElement("button");lock.id="lock";lock.textContent="마우스 시점 잠금";lock.onclick=()=>{closePanel();try{const q=canvas.requestPointerLock?.();q?.catch(()=>hint("시점 잠금 미지원 · 마우스를 드래그하세요."));}catch{hint("마우스를 드래그하여 시점을 조절하세요.");}};$("menu").append(lock);
+const home=document.createElement("button");home.textContent="시점 초기 위치";home.onclick=()=>{camera.p=V(0,3.4,9);camera.yaw=0;camera.pitch=-.22;dirty=true;};$("menu").append(home);
+function showPanel(o,mode){selected=o;lastSelected=o;panelMode=mode;placement=null;hint();if(document.pointerLockElement){try{document.exitPointerLock();}catch(e){console.warn("시점 잠금 해제 실패",e);}}keys.clear();$("panel").hidden=false;$("panelTitle").textContent=defs[o.type].name+" #"+o.id;$("panelBody").scrollTop=0;dirty=true;}
+function openSettings(o){showPanel(o,"settings");const p={...o.params},d=defs[o.type],body=$("panelBody");body.innerHTML='<p class="note">조건 적용 시 이 도구만 초기 상태로 돌아갑니다.</p><div id="fields"></div><div id="preview" class="note section"></div><div id="error" class="err" role="alert"></div>';
+ const fields=$("fields");for(const f of d.fields){const l=document.createElement("label");l.dataset.field=f.key;l.textContent=f.label;let el;if(f.options){el=document.createElement("select");for(const [k,n] of Object.entries(f.options)){const opt=document.createElement("option");opt.value=k;opt.textContent=n;el.append(opt);}}else{el=document.createElement("input");el.type="number";el.min=f.min;el.max=f.max;el.step=f.step;}el.id="field_"+f.key;el.value=p[f.key];el.oninput=()=>{p[f.key]=f.options?el.value:el.valueAsNumber;if(o.type==="process"&&(f.key==="type"||f.key==="direction"))syncThermo(true);updatePreview();};if(!f.options){const range=document.createElement("small");range.className="note";range.id="range_"+f.key;range.textContent="범위: "+f.min+" ~ "+f.max;l.append(range);}l.append(el);fields.append(l);}
+ function syncThermo(reset){if(o.type!=="process")return;const dir=$("field_direction"),allowed=PROCESS_DIRECTIONS[p.type];dir.replaceChildren(...allowed.map(k=>new Option(DIRECTION_NAMES[k],k)));if(!allowed.includes(p.direction))p.direction=allowed[0];dir.value=p.direction;const t=temperatureDirection(p.direction),end=$("field_end"),lab=end.parentNode;lab.firstChild.textContent=t?"최종 온도 (K)":"최종 부피 (L)";end.min=t?limits.temperatureMin:limits.volumeMin;end.max=t?limits.temperatureMax:limits.volumeMax;end.step=t?1:.01;const range=$("range_end");if(range)range.textContent="범위: "+end.min+" ~ "+end.max;if(reset){const a=t?p.T:p.V;p.end=clamp(a*(p.direction==="heat"||p.direction==="expand"?1.5:.6),+end.min,+end.max);end.value=p.end;}}
+ function updatePreview(){if(o.type==="motion"){const visible={uniform:["vx","vy","vz","height"],force:["vx","vy","vz","height","fx","fy","fz"],fall:["g","height"],projectile:["vx","vy","vz","height","g"],bounce:["vx","vy","vz","height","g","e"]}[p.mode];for(const k of ["vx","vy","vz","height","fx","fy","fz","g","e"])$("field_"+k).parentNode.hidden=!visible.includes(k);}if(o.type==="collision"){ $("field_offset").parentNode.hidden=p.mode!=="oblique";$("field_e").parentNode.hidden=!["oblique","inelastic"].includes(p.mode);}
+ try{const model=makeModel(o.type,p);let text="";if(model instanceof GasProcess){const a=model.at(0),b=model.at(1);text="초기 → 최종 상태\n온도 "+fmt(a.T)+" → "+fmt(b.T)+" K\n부피 "+fmt(a.V*1000)+" → "+fmt(b.V*1000)+" L\n압력 "+fmt(a.P/1000)+" → "+fmt(b.P/1000)+" kPa\n교육용 이상 기체 · 준정적 과정 (내부 에너지 U = 3nRT/2 가정)";}else if(model instanceof CarnotCycle)text="카르노 효율: "+fmt(model.efficiency*100)+"% (이상적 가역 순환)";else if(o.type==="balance")text="힘의 방향은 X축 양의 방향에서 반시계 방향으로 측정. 평형 여부를 시각적으로 표시하는 고정 모형입니다.";else text="길이·시간·질량은 SI 단위. 다른 도구의 물체와는 충돌하지 않습니다."; $("preview").textContent=text;$("preview").style.whiteSpace="pre-line";$("error").textContent="";$("apply").disabled=false;}catch(e){$("error").textContent=e.message;$("preview").textContent="";$("apply").disabled=true;}}
+ $("panelFoot").innerHTML='<button class="primary" id="apply">조건 적용</button><button id="result">결과 보기</button><button id="resetOne">이 도구 초기화</button><button class="danger" id="deleteOne">도구 삭제</button>';
+ $("apply").onclick=()=>{try{configure(o,p);o.maxV=null;dirty=true;closePanel();}catch(e){$("error").textContent=e.message;}};$("resetOne").onclick=()=>{configure(o,o.params);openSettings(o);};$("result").onclick=()=>openResult(o);$("deleteOne").onclick=()=>{objects=objects.filter(x=>x!==o);if(lastSelected===o)lastSelected=null;closePanel();list();dirty=true;};syncThermo(false);updatePreview();
+}
+function dataHtml(rows){return '<div class="data">'+rows.map(([a,b])=>'<span>'+esc(a)+'</span><span>'+esc(b)+'</span>').join("")+'</div>';}
+function openResult(o){showPanel(o,"result");$("panelBody").innerHTML='<p class="note" id="resultStatus"></p><div id="resultData"></div><div class="section"><label for="series">그래프 물리량</label><select id="series"></select><canvas id="chart"></canvas></div><div id="resultNote" class="note"></div>';$("panelFoot").innerHTML='<button id="edit">조건 설정</button><button id="csv">CSV 기록 저장</button>';
+ const options=o.model instanceof GasProcess||o.model instanceof CarnotCycle?{PV:"압력-부피 그래프",T:"온도 (K)",Q:"열 (J)",W:"일 (J)",dU:"내부 에너지 변화 (J)"}:o.model instanceof PhysicsWorld?{E:"역학적 에너지 (J)",K:"운동 에너지 (J)",U:"위치·탄성 에너지 (J)",W:"입력한 힘이 한 일 (J)",loss:"전환된 에너지 (J)",px:"X 운동량 (kg·m/s)"}:o.model instanceof CircularMotion?{K:"운동 에너지 (J)",F:"구심력 (N)",v:"속력 (m/s)"}:{F:"알짜힘 (N)"};
+ for(const [k,n] of Object.entries(options))$("series").append(new Option(n,k));$("series").value=Object.keys(options)[0];$("series").onchange=refreshResult;$("edit").onclick=()=>openSettings(o);$("csv").onclick=()=>{record(o);const keys=Object.keys(o.history[0]);download(keys.join(",")+"\n"+o.history.map(r=>keys.map(k=>r[k]).join(",")).join("\n"),"experiment_"+o.id+".csv","text/csv");};refreshResult();
+}
+function drawChart(o){const c=$("chart"),r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);const cw=Math.max(1,Math.round(r.width*d)),ch=Math.max(1,Math.round(r.height*d));if(c.width!==cw)c.width=cw;if(c.height!==ch)c.height=ch;const g=c.getContext("2d");if(!g||r.width<1||r.height<1)return;g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,r.width,r.height);const w=r.width,h=r.height,key=$("series").value,pv=key==="PV",rows=o.history,cur=state(o),all=pv&&cur?[...rows,{V:cur.V*1000,P:cur.P/1000}]:rows;const points=all.map(r=>[pv?r.V:r.t,pv?r.P:r[key]]).filter(([x,y])=>Number.isFinite(x)&&Number.isFinite(y));if(!points.length)return;let x=points.map(p=>p[0]),y=points.map(p=>p[1]);let xmin=pv?0:0,xmax=Math.max(...x,pv?.001:1),ymin=Math.min(0,...y),ymax=Math.max(.001,...y);if(ymax===ymin)ymax=ymin+1;const left=58,right=w-12,top=12,bottom=h-28;g.font="10px system-ui";g.strokeStyle="#d5dce1";g.fillStyle="#465865";g.textAlign="right";for(let i=0;i<=4;i++){const yy=top+(bottom-top)*i/4;g.beginPath();g.moveTo(left,yy);g.lineTo(right,yy);g.stroke();g.fillText(fmt(ymax-(ymax-ymin)*i/4,1),left-4,yy+3);}g.textAlign="center";g.fillText(pv?"부피 (L)":"시간 (s)",(left+right)/2,h-3);g.fillText(fmt(xmax,1),right,bottom+12);g.strokeStyle="#236ba9";g.lineWidth=2;g.beginPath();const stride=Math.max(1,Math.floor(x.length/1600));for(let i=0;i<x.length;i=(i+stride>=x.length&&i<x.length-1?x.length-1:i+stride)){const px=left+(x[i]-xmin)/(xmax-xmin)*(right-left),py=bottom-(y[i]-ymin)/(ymax-ymin)*(bottom-top);if(i)g.lineTo(px,py);else g.moveTo(px,py);}g.stroke();if(x.length===1){g.beginPath();g.arc(left+x[0]/xmax*(right-left),bottom-(y[0]-ymin)/(ymax-ymin)*(bottom-top),3,0,2*Math.PI);g.fill();}}
+// The result panel is a read-only observer. A chart/UI failure must never stop the world.
+let resultWarning="";
+function refreshResult(){
+ if(panelMode!=="result"||!selected)return;
+ const o=selected,status=$("resultStatus"),data=$("resultData"),note=$("resultNote");
+ if(!status||!data||!note)return;
+ try{
+  const st=o.model instanceof ForceEquilibrium?"정적 평형 계산":o.done?"이 도구 실험 완료":playing?"진행 중":"일시정지";
+  const statusText=st+(playing?" · 전체 시간 재생 중":" · 전체 시간 정지");
+  if(status.textContent!==statusText)status.textContent=statusText;
+  const html=dataHtml(metrics(o));if(data.innerHTML!==html)data.innerHTML=html;
+  const explanation=o.model instanceof GasProcess||o.model instanceof CarnotCycle?"ΔU = Q − W · W는 기체가 한 일, Q는 흡수한 열. 피스톤 높이는 부피에 비례하며 실제 길이와는 다릅니다.":o.model instanceof PhysicsWorld?"역학적 에너지 + 전환 에너지 = 초기 역학적 에너지 + 입력한 힘이 한 일.":"";
+  if(note.textContent!==explanation)note.textContent=explanation;
+  drawChart(o);resultWarning="";
+ }catch(e){
+  const msg=String(e?.message||e);
+  if(resultWarning!==msg){console.warn("결과창 표시 오류 (물리 연산은 계속됨)",e);resultWarning=msg;}
+  note.textContent="결과 표시 일부 갱신 실패 · 실험은 계속 진행됩니다.";
+ }
+}
+function download(data,name,mime){const u=URL.createObjectURL(new Blob([data],{type:mime})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
+$("save").onclick=()=>download(JSON.stringify({version:1,objects:objects.map(o=>({id:o.id,type:o.type,x:o.x,z:o.z,params:o.params}))},null,2),"physics_grid_world.json","application/json");$("load").onclick=()=>$("file").click();$("file").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{if(f.size>200000)throw Error("파일이 너무 큽니다.");const d=JSON.parse(await f.text());if(d.version!==1||!Array.isArray(d.objects)||d.objects.length>limits.objects)throw Error("지원하지 않는 저장 파일");const ids=new Set(),newObjects=[];for(const q of d.objects){if(!Object.hasOwn(defs,q.type)||!Number.isSafeInteger(q.id)||q.id<1||ids.has(q.id)||![q.x,q.z].every(v=>Number.isFinite(v)&&Math.abs(v)<1e9))throw Error("저장 파일 도구 정보 오류");ids.add(q.id);const o={id:q.id,type:q.type,x:q.x,z:q.z};configure(o,q.params);newObjects.push(o);}objects=newObjects;nextId=Math.max(0,...ids)+1;simTime=0;setPlaying(false);closePanel();placement=null;lastSelected=null;list();hint("실험 조건과 배치 불러오기 완료");dirty=true;}catch(err){hint("열기 실패: "+err.message);}finally{e.target.value="";}};
+$("play").onclick=()=>{setPlaying(!playing);refreshResult();};$("step").onclick=()=>{if(!playing){advance(1/120);dirty=true;refreshResult();}};$("reset").onclick=resetAll;$("close").onclick=closePanel;$("menuToggle").onclick=()=>$("menu").classList.toggle("closed");
+function clickAt(x,y,button){if(placement){if(button===2){placement=null;hint();dirty=true;return;}const p=rayGround(x,y);if(validPlace(p)){const o=add(placement,p.x,p.z);placement=null;list();openSettings(o);}else hint("바닥의 비어 있는 격자를 클릭하세요.");dirty=true;return;}const o=picked(x,y);if(o){button===2?openResult(o):openSettings(o);}else if(panelMode)closePanel();}
+canvas.addEventListener("contextmenu",e=>e.preventDefault());canvas.addEventListener("pointerdown",e=>{if(e.button!==0&&e.button!==2)return;const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};drag={x:e.clientX,y:e.clientY,button:e.button,dist:0,pointer:e.pointerId};if(document.pointerLockElement!==canvas)canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener("pointermove",e=>{const r=canvas.getBoundingClientRect();pointer={x:e.clientX-r.left,y:e.clientY-r.top};if(document.pointerLockElement===canvas){look(e.movementX,e.movementY);return;}if(drag){const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.dist+=Math.hypot(dx,dy);if(drag.dist>4)look(dx,dy);drag.x=e.clientX;drag.y=e.clientY;}if(placement)dirty=true;});
+canvas.addEventListener("pointerup",e=>{if(!drag)return;const d=drag;drag=null;if(d.dist<6){const r=canvas.getBoundingClientRect(),locked=document.pointerLockElement===canvas;clickAt(locked?width/2:e.clientX-r.left,locked?height/2:e.clientY-r.top,d.button);}});
+canvas.addEventListener("pointercancel",()=>drag=null);document.addEventListener("pointerlockchange",()=>{drag=null;dirty=true;hint(document.pointerLockElement===canvas?"시점 잠금 · WASD 이동 · Space 상승 · Q 하강 · ESC 해제":undefined);});
+function movementKey(e){return e.code==="Space"||e.key===" "?"space":e.key.toLowerCase();}
+window.addEventListener("keydown",e=>{
+ const k=movementKey(e);
+ if(k==="escape"){placement=null;closePanel();hint();dirty=true;return;}
+ if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName))return;
+ if(["w","a","s","d","q","e","space","shift"].includes(k)&&panelMode!=="settings"){keys.add(k);e.preventDefault();}
+});
+window.addEventListener("keyup",e=>keys.delete(movementKey(e)));
+window.addEventListener("blur",()=>{keys.clear();drag=null;});for(const b of document.querySelectorAll("[data-move]")){b.addEventListener("pointerdown",e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.move);});for(const ev of ["pointerup","pointercancel","lostpointercapture"])b.addEventListener(ev,()=>keys.delete(b.dataset.move));}$("touchResults").onclick=()=>{const o=lastSelected||picked(width/2,height/2);if(o)openResult(o);else hint("먼저 도구를 터치해 선택하세요.");};
+window.addEventListener("resize",()=>{dirty=true;refreshResult();});
+let last=performance.now(),lastResult=0,lastClock="";
+function frame(now){
+ // Queue the next world frame first; UI callbacks cannot interrupt this loop.
+ requestAnimationFrame(frame);
+ const dt=clamp((now-last)/1000,0,.1);last=now;move(dt);
+ if(playing){accum+=dt*Number($("speed").value);let n=0;while(accum>=1/120&&n++<48){advance(1/120);accum-=1/120;}dirty=true;}
+ if(dirty)render();
+ const clock=fmt(simTime,2)+" s";if(clock!==lastClock){$("clock").textContent=clock;lastClock=clock;}
+}
+function resultFrame(now){
+ // Separate UI refresh from the simulation/render loop, limited to ~6.7 Hz.
+ requestAnimationFrame(resultFrame);
+ if(playing&&panelMode==="result"&&now-lastResult>=150){lastResult=now;refreshResult();}
+}
+hint();list();render();requestAnimationFrame(frame);requestAnimationFrame(resultFrame);
+</script></body></html>
